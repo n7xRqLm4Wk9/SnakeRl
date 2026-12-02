@@ -1,0 +1,54 @@
+{
+  "format_version": 2,
+  "board_size": 10,
+  "network": {
+    "type": "mlp",
+    "input_size": 25,
+    "hidden_sizes": [
+      128,
+      128
+    ],
+    "output_size": 3,
+    "activation": "relu",
+    "dueling": false
+  },
+  "observation": {
+    "size": 25,
+    "dtype": "float32",
+    "action_order": [
+      "straight",
+      "right",
+      "left"
+    ],
+    "per_action_features": [
+      "collision",
+      "tail_reachable",
+      "reachable_area_fraction",
+      "area_at_least_length",
+      "food_distance_fraction",
+      "is_shortest_food_path"
+    ],
+    "global_features": [
+      "food_forward_positive",
+      "food_forward_negative",
+      "food_right_positive",
+      "food_right_negative",
+      "food_forward_offset_fraction",
+      "food_right_offset_fraction",
+      "length_fraction"
+    ],
+    "actions": {
+      "count": 3,
+      "meaning": "relative turn: 0=straight, 1=right, 2=left"
+    },
+    "normalization": {
+      "area_fraction": "area / board_cells",
+      "food_distance_fraction": "distance / board_cells, 1.0 if unreachable",
+      "offsets": "signed cells / board_size",
+      "length_fraction": "length / board_cells"
+    }
+  },
+  "preprocessing": "none; feed raw float32 values in the documented order",
+  "inference": "argmax over Q values, no exploration",
+  "pytorch_required": false
+}

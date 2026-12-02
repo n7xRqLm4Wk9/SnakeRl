@@ -1,0 +1,44 @@
+{
+  "runs": [
+    {
+      "mean_score": 59.199,
+      "median_score": 66.0,
+      "max_score": 86,
+      "std_score": 17.285062886781756,
+      "mean_survival_steps": 905.86
+    },
+    {
+      "mean_score": 61.371,
+      "median_score": 69.0,
+      "max_score": 87,
+      "std_score": 17.11774982291773,
+      "mean_survival_steps": 1050.039
+    },
+    {
+      "mean_score": 60.85,
+      "median_score": 69.0,
+      "max_score": 91,
+      "std_score": 20.24177610784192,
+      "mean_survival_steps": 1007.911
+    }
+  ],
+  "mean": {
+    "mean_score": 60.47333333333333,
+    "median_score": 68.0,
+    "max_score": 88.0,
+    "std_score": 18.214862939180467,
+    "mean_survival_steps": 987.9366666666666
+  },
+  "std": {
+    "mean_score": 0.9258525200532168,
+    "median_score": 1.4142135623730951,
+    "max_score": 2.160246899469287,
+    "std_score": 1.4348707631246311,
+    "mean_survival_steps": 60.53168043448174
+  },
+  "overrides": {
+    "eps_decay_steps": 500000,
+    "target_sync_updates": 250,
+    "train_every_transitions": 512
+  }
+}

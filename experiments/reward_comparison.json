@@ -1,0 +1,71 @@
+{
+  "none": [
+    {
+      "mean_score": 30.656,
+      "median_score": 30.0,
+      "max_score": 60,
+      "std_score": 8.589392527996377,
+      "mean_survival_steps": 275.044
+    },
+    {
+      "mean_score": 28.602,
+      "median_score": 28.0,
+      "max_score": 55,
+      "std_score": 7.559338330832931,
+      "mean_survival_steps": 252.508
+    },
+    {
+      "mean_score": 26.064,
+      "median_score": 26.0,
+      "max_score": 44,
+      "std_score": 6.408736536947045,
+      "mean_survival_steps": 215.926
+    }
+  ],
+  "legacy": [
+    {
+      "mean_score": 29.052,
+      "median_score": 29.0,
+      "max_score": 61,
+      "std_score": 7.971781231318381,
+      "mean_survival_steps": 249.324
+    },
+    {
+      "mean_score": 28.07,
+      "median_score": 28.0,
+      "max_score": 52,
+      "std_score": 7.579518454361069,
+      "mean_survival_steps": 243.716
+    },
+    {
+      "mean_score": 28.104,
+      "median_score": 28.0,
+      "max_score": 51,
+      "std_score": 7.1370290737813304,
+      "mean_survival_steps": 248.296
+    }
+  ],
+  "potential": [
+    {
+      "mean_score": 29.976,
+      "median_score": 30.0,
+      "max_score": 49,
+      "std_score": 6.915159000341208,
+      "mean_survival_steps": 265.574
+    },
+    {
+      "mean_score": 28.496,
+      "median_score": 28.0,
+      "max_score": 52,
+      "std_score": 7.703894080268757,
+      "mean_survival_steps": 249.62
+    },
+    {
+      "mean_score": 27.642,
+      "median_score": 28.0,
+      "max_score": 50,
+      "std_score": 6.994700565428087,
+      "mean_survival_steps": 236.368
+    }
+  ]
+}
