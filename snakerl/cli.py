@@ -15,6 +15,8 @@ from .trainer import Trainer
 
 def build_train_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Train SnakeRL")
+    parser.add_argument("--model-type", choices=["mlp", "conv"], default="mlp")
+    parser.add_argument("--init-weights", help="Initialize a fresh run from weights-only .pt")
     parser.add_argument("--num-envs", type=int, default=128)
     parser.add_argument("--total-steps", type=int, default=20_000_000)
     parser.add_argument("--max-minutes", type=float, default=None)
@@ -43,6 +45,7 @@ def build_train_parser() -> argparse.ArgumentParser:
 
 def config_from_args(args: argparse.Namespace) -> TrainConfig:
     return TrainConfig(
+        model_type=args.model_type,
         num_envs=args.num_envs,
         total_env_steps=args.total_steps,
         max_minutes=args.max_minutes,
@@ -70,13 +73,14 @@ def config_from_args(args: argparse.Namespace) -> TrainConfig:
 def train_main(argv: Optional[list] = None) -> None:
     args = build_train_parser().parse_args(argv)
     config = config_from_args(args)
-    trainer = Trainer(config, resume=args.resume)
+    trainer = Trainer(config, resume=args.resume, init_weights=args.init_weights)
     trainer.train()
 
 
 def evaluate_main(argv: Optional[list] = None) -> None:
     parser = argparse.ArgumentParser(description="Evaluate a SnakeRL checkpoint")
     parser.add_argument("checkpoint", help="Path to a .pt weights or full checkpoint file")
+    parser.add_argument("--model-type", choices=["mlp", "conv"], default="mlp")
     parser.add_argument("--games", type=int, default=500)
     parser.add_argument("--seed-base", type=int, default=10_000_000)
     parser.add_argument("--board-size", type=int, default=10)
@@ -85,7 +89,7 @@ def evaluate_main(argv: Optional[list] = None) -> None:
     parser.add_argument("--device", default="auto")
     args = parser.parse_args(argv)
 
-    config = TrainConfig(device=args.device, hidden_size=128)
+    config = TrainConfig(device=args.device, hidden_size=128, model_type=args.model_type, env=EnvConfig(board_size=args.board_size))
     from .agent import DQNAgent
     agent = DQNAgent(config)
     checkpoint = None
@@ -110,6 +114,7 @@ def evaluate_main(argv: Optional[list] = None) -> None:
 def export_main(argv: Optional[list] = None) -> None:
     parser = argparse.ArgumentParser(description="Export a SnakeRL model to JSON")
     parser.add_argument("checkpoint", help="Path to weights or a full checkpoint")
+    parser.add_argument("--model-type", choices=["mlp", "conv"], default="mlp")
     parser.add_argument("--output-dir", default="export")
     parser.add_argument("--prefix", default="snake_best")
     parser.add_argument("--board-size", type=int, default=10)
@@ -118,7 +123,7 @@ def export_main(argv: Optional[list] = None) -> None:
 
     import torch
     from .agent import DQNAgent
-    config = TrainConfig(device="cpu", hidden_size=args.hidden_size)
+    config = TrainConfig(device="cpu", hidden_size=args.hidden_size, model_type=args.model_type, env=EnvConfig(board_size=args.board_size))
     agent = DQNAgent(config)
     checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
     if isinstance(checkpoint, dict) and "model" in checkpoint:
@@ -127,7 +132,14 @@ def export_main(argv: Optional[list] = None) -> None:
         agent.load_state_dict(checkpoint)
     else:
         agent.load_weights(checkpoint)
-    paths = export_model(agent, args.output_dir, board_size=args.board_size, prefix=args.prefix)
+    if args.model_type == "conv":
+        from .numpy_conv import export_numpy
+        os.makedirs(args.output_dir, exist_ok=True)
+        path = os.path.join(args.output_dir, args.prefix + ".npz")
+        export_numpy(agent.online, path)
+        paths = {"numpy_weights": path}
+    else:
+        paths = export_model(agent, args.output_dir, board_size=args.board_size, prefix=args.prefix)
     print(json.dumps(paths, indent=2))
 
 

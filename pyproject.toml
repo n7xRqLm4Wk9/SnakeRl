@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "snakerl-project"
+version = "0.2.0"
+description = "Snake reinforcement learning and inference"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "torch>=2.0"]
+
+[tool.setuptools.packages.find]
+include = ["snakerl*"]
+
+[tool.setuptools.package-data]
+snakerl = ["data/*.pt"]

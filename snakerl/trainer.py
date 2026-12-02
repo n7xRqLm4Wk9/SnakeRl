@@ -28,6 +28,7 @@ from .agent import DQNAgent, resolve_device
 from .checkpoint import BestRecord, CheckpointManager
 from .config import TrainConfig
 from .env import N_FEATURES
+from .board_observation import observation_size, fatal_mask
 from .evaluation import format_summary, run_greedy_episodes
 from .replay import NStepAccumulator, ReplayBuffer
 from .vecenv import ParallelSnakeEnv, shape_rewards
@@ -41,6 +42,7 @@ class Trainer:
         checkpoint_dir: Optional[str] = None,
         eval_fn=run_greedy_episodes,
         verbose: bool = True,
+        init_weights: Optional[str] = None,
     ):
         self.config = config
         self.verbose = verbose
@@ -53,15 +55,21 @@ class Trainer:
         torch.manual_seed(config.seed)
 
         self.agent = DQNAgent(config, self.device)
-        self.replay = ReplayBuffer(config.buffer_capacity, N_FEATURES, seed=config.seed)
+        size = observation_size(config.env.board_size) if config.model_type == "conv" else N_FEATURES
+        self.replay = ReplayBuffer(config.buffer_capacity, size, seed=config.seed, dtype=np.float16 if config.model_type == "conv" else np.float32)
         self.nstep = NStepAccumulator(config.num_envs, config.n_step, config.gamma)
-        self.envs = ParallelSnakeEnv(config.num_envs, config.env, base_seed=config.seed)
+        self.envs = ParallelSnakeEnv(config.num_envs, config.env, base_seed=config.seed, model_type=config.model_type)
         self.checkpoints = CheckpointManager(checkpoint_dir or config.checkpoint_dir)
         self.eval_fn = eval_fn
         self.global_env_steps = 0
         self.episodes = 0
         self.resumed = False
         self.update_credit = 0
+        if resume and init_weights:
+            raise ValueError("resume and init_weights are mutually exclusive")
+        if init_weights:
+            weights = torch.load(init_weights, map_location="cpu", weights_only=True)
+            self.agent.load_weights(weights)
         if resume:
             self.resumed = self._resume()
 
@@ -77,6 +85,11 @@ class Trainer:
                 return True
             self._log("No checkpoint found; starting from scratch.")
             return False
+        saved_config = state.get("config", {})
+        saved_type = saved_config.get("model_type", "mlp")
+        saved_board = saved_config.get("env", {}).get("board_size", 10)
+        if saved_type != self.config.model_type or saved_board != self.config.env.board_size:
+            raise ValueError(f"Checkpoint model/board ({saved_type}, {saved_board}) does not match requested ({self.config.model_type}, {self.config.env.board_size})")
         self.agent.load_state_dict(state["model"])
         self.global_env_steps = int(state.get("global_env_steps", 0))
         self.episodes = int(state.get("episodes", 0))
@@ -155,10 +168,18 @@ class Trainer:
                     self.episodes += len(completed_scores)
 
                 if cfg.env.reward_mode == "potential":
-                    rewards = shape_rewards(
-                        rewards, states, next_states, dones,
-                        cfg.env.shaping_gamma, cfg.env.shaping_scale,
-                    )
+                    if cfg.model_type == "mlp":
+                        rewards = shape_rewards(rewards, states, next_states, dones,
+                                                cfg.env.shaping_gamma, cfg.env.shaping_scale)
+                    else:
+                        def potential(batch):
+                            n=cfg.env.board_size; side=2*n+1
+                            grid=batch[:,:9*side*side].reshape(-1,9,side,side)
+                            distances=np.stack((grid[:,7,n-1,n], grid[:,7,n,n+1], grid[:,7,n,n-1]),axis=1)
+                            legal=fatal_mask(batch,n)
+                            return -np.min(np.where(legal,distances,1.0),axis=1)
+                        delta=cfg.env.shaping_gamma*potential(next_states)-potential(states)
+                        rewards = rewards + cfg.env.shaping_scale*np.where(dones,0,delta)
 
                 for i in range(cfg.num_envs):
                     ready = self.nstep.add(

@@ -14,15 +14,18 @@ import numpy as np
 
 from .config import EnvConfig
 from .env import N_FEATURES, SnakeEnv
+from .board_observation import encode_board, observation_size
 from .replay import NStepAccumulator, ReplayBuffer
 
 
 class ParallelSnakeEnv:
-    def __init__(self, num_envs: int, env_config: EnvConfig, base_seed: int = 0):
+    def __init__(self, num_envs: int, env_config: EnvConfig, base_seed: int = 0, model_type: str = "mlp"):
         if num_envs < 1:
             raise ValueError("num_envs must be >= 1")
         self.num_envs = num_envs
         self.base_seed = base_seed
+        self.model_type = model_type
+        self.obs_size = observation_size(env_config.board_size) if model_type == "conv" else N_FEATURES
         self.envs = [SnakeEnv(env_config, seed=base_seed + i) for i in range(num_envs)]
         self.env_config = env_config
         self.episode_scores = np.zeros(num_envs, dtype=np.int32)
@@ -31,9 +34,10 @@ class ParallelSnakeEnv:
         self.completed_lengths: List[int] = []
 
     def reset(self) -> np.ndarray:
-        states = np.empty((self.num_envs, N_FEATURES), dtype=np.float32)
+        states = np.empty((self.num_envs, self.obs_size), dtype=np.float32)
         for i, env in enumerate(self.envs):
-            states[i] = env.reset(seed=self.base_seed + i)
+            obs = env.reset(seed=self.base_seed + i)
+            states[i] = encode_board(env) if self.model_type == "conv" else obs
         self.episode_scores.fill(0)
         self.episode_lengths.fill(0)
         return states
@@ -45,7 +49,7 @@ class ParallelSnakeEnv:
         For a finished environment ``next_states[i]`` is the *terminal* state
         and the environment is immediately reset into ``reset_states[i]``.
         """
-        next_states = np.empty((self.num_envs, N_FEATURES), dtype=np.float32)
+        next_states = np.empty((self.num_envs, self.obs_size), dtype=np.float32)
         reset_states = np.empty_like(next_states)
         rewards = np.zeros(self.num_envs, dtype=np.float32)
         dones = np.zeros(self.num_envs, dtype=np.float32)
@@ -55,14 +59,15 @@ class ParallelSnakeEnv:
             self.episode_lengths[i] += 1
             if done:
                 dones[i] = 1.0
-                next_states[i] = env.features()
+                next_states[i] = encode_board(env) if self.model_type == "conv" else env.features()
                 self.completed_scores.append(env.score)
                 self.completed_lengths.append(int(self.episode_lengths[i]))
                 self.episode_scores[i] = env.score
-                reset_states[i] = env.reset()
+                obs = env.reset()
+                reset_states[i] = encode_board(env) if self.model_type == "conv" else obs
                 self.episode_lengths[i] = 0
             else:
-                next_states[i] = env.features()
+                next_states[i] = encode_board(env) if self.model_type == "conv" else env.features()
                 reset_states[i] = next_states[i]
         return next_states, rewards, dones, reset_states
 

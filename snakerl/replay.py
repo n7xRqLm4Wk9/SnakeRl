@@ -18,14 +18,14 @@ import numpy as np
 
 
 class ReplayBuffer:
-    def __init__(self, capacity: int, n_features: int = 25, seed: int = 0):
+    def __init__(self, capacity: int, n_features: int = 25, seed: int = 0, dtype=np.float32):
         if capacity <= 0:
             raise ValueError("capacity must be positive")
         self.capacity = int(capacity)
         self.n_features = n_features
         self.rng = np.random.default_rng(seed)
-        self.states = np.zeros((capacity, n_features), dtype=np.float32)
-        self.next_states = np.zeros((capacity, n_features), dtype=np.float32)
+        self.states = np.zeros((capacity, n_features), dtype=dtype)
+        self.next_states = np.zeros((capacity, n_features), dtype=dtype)
         self.actions = np.zeros(capacity, dtype=np.int64)
         self.rewards = np.zeros(capacity, dtype=np.float32)
         self.dones = np.zeros(capacity, dtype=np.float32)

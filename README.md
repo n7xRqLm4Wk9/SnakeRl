@@ -49,7 +49,7 @@ The full pipeline was smoke-tested at 20,000 transitions, then resumed to 25,008
 
 ## Colab
 
-Open `SnakeRL_v2_Parallel.ipynb`, select a runtime and run the cells. It installs missing dependencies, runs the test suite first, exposes duration/environment settings, trains, evaluates at least 500 games, renders a game, exports and verifies the Android model. The notebook imports the modular repository, not an embedded copy: upload/clone this project into Colab, or publish this working branch first so its clone cell can find the code. Colab's ephemeral disk is lost on disconnect; set `CHECKPOINT_DIR` to a mounted Google Drive directory (mount Drive **before** training) to persist files. Set `RESUME = True` on restart.
+Place a zip of this complete project at `MyDrive/SnakeRL/project.zip` before opening `SnakeRL_v2_Parallel.ipynb` and selecting Run All. Drive authorization can require a Google prompt, especially the first time; Colab does not provide a guaranteed prompt-free mount. The notebook extracts the zip, runs tests, auto-resumes each model/seed from its own Drive folder, trains with a wall-time guard, evaluates 1,000 held-out games and creates a shareable zip on Drive. The training time limit does not include final evaluation/export; interruptions, runtime limits and Drive outages are beyond the notebook's control. Tests and short local simulations ran here; mounting Drive and the actual Colab runtime have not been tested.
 
 ## Checkpoints and recovery
 
@@ -71,3 +71,29 @@ The included exported model was checked on 1,000 actual game states: action agre
 - `android/`: standalone dependency-free inference and feature extraction.
 - `tests/`, `benchmarks/`, `experiments/`, `artifacts/`: tests, measured results and selected model.
 - `scripts/build_notebook.py`: regenerates the notebook. `scripts/benchmark.py` benchmarks the current code.
+
+## Import, play and fine-tune
+
+Install locally with `pip install .`. The included pretrained MLP is 10×10 only. A minimal PyTorch/NumPy example:
+
+```python
+from snakerl import load_pretrained
+from snakerl.env import SnakeEnv
+policy = load_pretrained()
+env = SnakeEnv(); env.reset()
+print("relative action:", policy.act(env))
+```
+
+Dependency-free Python example (run from the repository; copy `android/snake_runner.py` and the JSON to the phone):
+
+```python
+from android.snake_runner import Runner, SnakeGame, make_features
+runner = Runner.from_json("artifacts/snake_final.json")
+game = SnakeGame(n=10, seed=0)
+obs = make_features(game.n, game.body, game.direction, game.food)
+print("relative action:", runner.act(obs))
+```
+
+Or play a complete game with `python play.py`. Initialize a new training run with `python -m snakerl train --model-type mlp --init-weights artifacts/snake_final.pt --checkpoint-dir my_run`. This loads only weights, not optimizer, replay, steps or RNG; it cannot be combined with `--resume`. `--model-type conv --init-weights path/to/conv.pt` works with compatible conv weights. No pretrained conv weights are included.
+
+The experimental full-board `conv` model supports an egocentric padded grid, residual convolutions, pooled global context and fatal-action masking. Use smaller `--buffer-capacity` (e.g. 10000) to control replay memory. `snakerl.numpy_conv.export_numpy` and `NumpyConv` provide NumPy-only inference for conv; the pure-Python Android runner is MLP-only. No conv-vs-MLP comparison has been completed. See `MODEL_CARD.md`. Initial Drive authorization can require an interactive Google prompt; the unattended notebook expects a project zip already at `MyDrive/SnakeRL/project.zip`.

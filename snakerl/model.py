@@ -76,3 +76,33 @@ class DuelingQNetwork(nn.Module):
 
 def build_network(hidden: int = 128, dueling: bool = False) -> nn.Module:
     return DuelingQNetwork(hidden=hidden) if dueling else QNetwork(hidden=hidden)
+
+class ResidualBlock(nn.Module):
+    def __init__(self, channels):
+        super().__init__()
+        self.c1 = nn.Conv2d(channels, channels, 3, padding=1)
+        self.c2 = nn.Conv2d(channels, channels, 3, padding=1)
+    def forward(self, x):
+        return F.relu(x + self.c2(F.relu(self.c1(x))))
+
+class ConvQNetwork(nn.Module):
+    """Fully-convolutional residual trunk; action scores at head neighbours."""
+    def __init__(self, board_size=10, channels=32):
+        super().__init__()
+        self.board_size = board_size
+        self.channels = channels
+        self.stem = nn.Conv2d(9, channels, 3, padding=1)
+        self.block = ResidualBlock(channels)
+        self.head = nn.Conv2d(channels * 2 + 3, 1, 1)
+    def forward(self, x):
+        n=self.board_size; s=2*n+1
+        grid=x[:,:9*s*s].reshape(-1,9,s,s)
+        scalars=x[:,9*s*s:]
+        h=self.block(F.relu(self.stem(grid)))
+        pooled=h.mean(dim=(2,3),keepdim=True).expand_as(h)
+        extra=scalars[:,:,None,None].expand(-1,-1,s,s)
+        scores=self.head(torch.cat((h,pooled,extra),dim=1))[:,0]
+        return torch.stack((scores[:,n-1,n],scores[:,n,n+1],scores[:,n,n-1]),dim=1)
+    def architecture_dict(self):
+        return {'type':'conv', 'channels':self.channels, 'board_size':self.board_size,
+                'input_channels':9, 'scalar_features':3, 'dueling':False}

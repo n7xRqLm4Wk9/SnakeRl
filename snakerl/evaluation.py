@@ -12,6 +12,7 @@ import torch
 
 from .config import EnvConfig, EvalConfig
 from .env import SnakeEnv
+from .board_observation import encode_board
 
 
 def run_greedy_episodes(agent, env_config: EnvConfig, games: int, seed_base: int,
@@ -37,7 +38,8 @@ def run_greedy_episodes(agent, env_config: EnvConfig, games: int, seed_base: int
         count = min(batch_size, games - completed)
         seeds = [seed_base + completed + i for i in range(count)]
         envs = [SnakeEnv(env_config, seed=seed) for seed in seeds]
-        states = np.stack([env.reset(seed=seed) for env, seed in zip(envs, seeds)])
+        initial = [env.reset(seed=seed) for env, seed in zip(envs, seeds)]
+        states = np.stack([encode_board(env) for env in envs] if agent.config.model_type == "conv" else initial)
         active = np.ones(count, dtype=bool)
         local_lengths = np.zeros(count, dtype=np.int64)
         while active.any():
@@ -54,13 +56,16 @@ def run_greedy_episodes(agent, env_config: EnvConfig, games: int, seed_base: int
                     lengths[completed + i] = local_lengths[i]
                     food[completed + i] = env.score
                 else:
-                    states[i] = env.features()
+                    states[i] = encode_board(env) if agent.config.model_type == "conv" else env.features()
         completed += count
 
     if was_training:
         agent.online.train()
     return {
         "games": int(games),
+        "completion_rate": float((scores == env_config.board_size**2 - 3).mean()),
+        "p10_score": float(np.percentile(scores,10)),
+        "games_under_50": int((scores < 50).sum()),
         "mean_score": float(scores.mean()),
         "median_score": float(np.median(scores)),
         "max_score": int(scores.max()),

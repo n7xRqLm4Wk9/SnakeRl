@@ -9,7 +9,8 @@ from torch import nn
 import torch.nn.functional as F
 
 from .env import N_ACTIONS
-from .model import build_network
+from .model import build_network, ConvQNetwork
+from .board_observation import fatal_mask
 from .replay import ReplayBuffer
 
 
@@ -26,8 +27,13 @@ class DQNAgent:
     def __init__(self, config, device: Optional[torch.device] = None):
         self.config = config
         self.device = device or resolve_device(config.device)
-        self.online = build_network(config.hidden_size, config.dueling).to(self.device)
-        self.target = build_network(config.hidden_size, config.dueling).to(self.device)
+        if config.model_type not in ("mlp", "conv"):
+            raise ValueError("model_type must be mlp or conv")
+        if config.model_type == "conv" and config.dueling:
+            raise ValueError("dueling is not supported for conv")
+        make = (lambda: ConvQNetwork(config.env.board_size)) if config.model_type == "conv" else (lambda: build_network(config.hidden_size, config.dueling))
+        self.online = make().to(self.device)
+        self.target = make().to(self.device)
         self.target.load_state_dict(self.online.state_dict())
         for parameter in self.target.parameters():
             parameter.requires_grad_(False)
@@ -45,6 +51,10 @@ class DQNAgent:
         values = self.online(tensor).cpu().numpy()
         if was_training:
             self.online.train()
+        if self.config.model_type == "conv":
+            mask = fatal_mask(np.asarray(states), self.config.env.board_size)
+            mask[~mask.any(axis=1)] = True
+            values = np.where(mask, values, -1e9)
         return values
 
     @torch.no_grad()
@@ -58,7 +68,13 @@ class DQNAgent:
         explore = rng.random(len(actions)) < epsilon
         count = int(explore.sum())
         if count:
-            actions[explore] = rng.integers(0, N_ACTIONS, size=count)
+            if self.config.model_type == "conv":
+                mask = fatal_mask(states, self.config.env.board_size)
+                for i in np.flatnonzero(explore):
+                    legal = np.flatnonzero(mask[i])
+                    actions[i] = rng.choice(legal) if len(legal) else rng.integers(0, N_ACTIONS)
+            else:
+                actions[explore] = rng.integers(0, N_ACTIONS, size=count)
         return actions
 
     def greedy_action(self, state: np.ndarray) -> int:
@@ -74,16 +90,21 @@ class DQNAgent:
 
     def learn(self, replay: ReplayBuffer, batch_size: int) -> Dict[str, float]:
         batch = replay.sample(batch_size)
-        states = torch.as_tensor(batch["states"], device=self.device)
+        states = torch.as_tensor(batch["states"], dtype=torch.float32, device=self.device)
         actions = torch.as_tensor(batch["actions"], device=self.device)
         rewards = torch.as_tensor(batch["rewards"], device=self.device)
-        next_states = torch.as_tensor(batch["next_states"], device=self.device)
+        next_states = torch.as_tensor(batch["next_states"], dtype=torch.float32, device=self.device)
         dones = torch.as_tensor(batch["dones"], device=self.device)
 
         q_values = self.online(states).gather(1, actions[:, None]).squeeze(1)
         with torch.no_grad():
             # Double DQN: online net selects, target net evaluates.
-            next_actions = self.online(next_states).argmax(dim=1, keepdim=True)
+            next_q = self.online(next_states)
+            if self.config.model_type == "conv":
+                mask = fatal_mask(batch["next_states"], self.config.env.board_size)
+                mask[~mask.any(axis=1)] = True
+                next_q = next_q.masked_fill(~torch.as_tensor(mask, device=self.device), -1e9)
+            next_actions = next_q.argmax(dim=1, keepdim=True)
             next_values = self.target(next_states).gather(1, next_actions).squeeze(1)
             bootstrap_discount = self.gamma ** self.n_step
             targets = rewards + bootstrap_discount * (1.0 - dones) * next_values

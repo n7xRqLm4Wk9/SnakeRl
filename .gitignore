@@ -5,3 +5,5 @@ __pycache__/
 checkpoints/
 eval_results/
 snake.gif
+*.egg-info/
+SnakeRL_project.zip

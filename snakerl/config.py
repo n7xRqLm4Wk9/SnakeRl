@@ -33,6 +33,7 @@ class EnvConfig:
 @dataclass
 class TrainConfig:
     # --- run control ---
+    model_type: str = "mlp"
     num_envs: int = 128
     total_env_steps: int = 20_000_000   # aggregate transitions across all envs
     max_minutes: Optional[float] = None  # wall-clock stop (useful in Colab)
