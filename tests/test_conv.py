@@ -103,3 +103,30 @@ def test_context_numpy_parity_training_and_old_checkpoint_rejected(tmp_path):
     old = DQNAgent(TrainConfig(model_type='conv', device='cpu'))
     with pytest.raises(RuntimeError):
         trainer.agent.load_weights(old.online.state_dict())
+
+
+def test_conv_transfer_matches_raw_q_masked_actions_and_numpy(tmp_path):
+    from snakerl.model import ConvQNetwork, ConvContextQNetwork
+    from snakerl.transfer import convert_conv_weights
+    torch.manual_seed(7)
+    old = ConvQNetwork()
+    new = ConvContextQNetwork()
+    new.load_state_dict(convert_conv_weights(old.state_dict()))
+    env = SnakeEnv(seed=91)
+    observations = []
+    env.reset(seed=91)
+    for _ in range(100):
+        observations.append(encode_board(env))
+        if env.step(env.rng.randrange(3))[1]: env.reset()
+    x = torch.tensor(np.stack(observations))
+    with torch.no_grad():
+        before, after = old(x).numpy(), new(x).numpy()
+    np.testing.assert_allclose(before, after, rtol=1e-5, atol=1e-6)
+    mask = fatal_mask(x.numpy(), 10)
+    mask[~mask.any(axis=1)] = True
+    assert np.array_equal(np.where(mask, before, -1e9).argmax(1),
+                          np.where(mask, after, -1e9).argmax(1))
+    path = tmp_path/'transfer.npz'
+    export_numpy(new,path)
+    np.testing.assert_allclose(NumpyConv(path).q_values(x.numpy()),
+                               np.where(mask, after, -1e9), rtol=1e-5, atol=1e-6)
