@@ -9,13 +9,14 @@ original=json.loads(Path('SnakeRL_Finetune.ipynb').read_text())
 recovery=json.loads(Path('SnakeRL_Recover_Package.ipynb').read_text())
 def md(s): return {'cell_type':'markdown','metadata':{},'source':s.splitlines(True)}
 def code(s): return {'cell_type':'code','metadata':{},'execution_count':None,'outputs':[],'source':s.splitlines(True)}
-train=''.join(original['cells'][6]['source'])
+train=''.join(original['cells'][6]['source']).replace("num_envs=32,seed=SEED", "num_envs=TRAIN_ENVS,seed=SEED")
 train='if DO_TRAIN:\n'+''.join('    '+line if line.strip() else line for line in train.splitlines(True))+'\nelse:\n    print("Saved checkpoints found: skipping training and going directly to packaging and comparison.")\n'
 settings='''# AUTO starts training only if no fine-tuning checkpoint exists. On reconnect,
 # it skips training and continues packaging/comparison. Set TRAIN_MORE=True
 # only when you deliberately want another training session.
 MAX_MINUTES=50
 TRAIN_MORE=False
+TRAIN_ENVS=32  # Tune only after measuring full-trainer throughput.
 SEED=0
 OLD_ROOT='/content/drive/MyDrive/SnakeRL/runs/conv/seed0'
 OLD_WEIGHTS=os.path.join(OLD_ROOT,'best.pt')
@@ -25,7 +26,8 @@ DO_TRAIN=TRAIN_MORE or not os.path.isfile(os.path.join(ROOT,'latest.pt'))
 if DO_TRAIN: assert os.path.isfile(OLD_WEIGHTS), 'Original best.pt not found: '+OLD_WEIGHTS
 print('Mode:', 'training then compare' if DO_TRAIN else 'recovery and comparison only')
 '''
-comparison='''import hashlib, json, shutil
+comparison='''import hashlib, json, shutil, time
+from dataclasses import replace
 import numpy as np
 import matplotlib.pyplot as plt
 from IPython.display import display
@@ -58,9 +60,41 @@ saved=state.get('config',{})
 assert saved.get('model_type')=='conv_context' and saved.get('env',{}).get('board_size')==10
 weights={'best':torch.load(paths['best'],map_location='cpu',weights_only=True),
          'latest':state['model']['online']}
+# Persist the device choice with partial scores; changing devices mid-comparison
+# could change actions at near-ties. Older progress was always evaluated on CPU.
+if 'eval_device' not in progress:
+    if any(progress['scores'].values()):
+        progress['eval_device']='cpu'
+        print('Continuing previous CPU evaluation without changing devices.')
+    elif torch.cuda.is_available():
+        print('Timing CPU and GPU on the same 25 games (plus warmup)...',flush=True)
+        timings={}; trial_scores={}
+        for device in ('cpu','cuda'):
+            probe=DQNAgent(replace(cfg,device=device)); probe.load_weights(weights['best'])
+            run_greedy_episodes(probe,cfg.env,games=5,seed_base=SEED_BASE,batch_size=5)
+            if device=='cuda': torch.cuda.synchronize()
+            start=time.perf_counter()
+            trial=run_greedy_episodes(probe,cfg.env,games=25,seed_base=SEED_BASE,batch_size=25)
+            if device=='cuda': torch.cuda.synchronize()
+            timings[device]=time.perf_counter()-start
+            trial_scores[device]=trial['scores']
+            del probe
+        # Stay on CPU if numeric differences changed any trial game outcomes.
+        if np.array_equal(trial_scores['cpu'],trial_scores['cuda']):
+            progress['eval_device']=min(timings,key=timings.get)
+        else:
+            progress['eval_device']='cpu'
+            print('CPU/GPU trial results differ; using CPU for consistency.')
+        print('Evaluation timing (seconds):',timings,'| chosen:',progress['eval_device'],flush=True)
+    else:
+        progress['eval_device']='cpu'
+        print('GPU unavailable; using CPU.')
+if progress['eval_device']=='cuda' and not torch.cuda.is_available():
+    raise RuntimeError('Saved comparison uses GPU; reconnect with a GPU to resume consistently.')
+eval_cfg=replace(cfg,device=progress['eval_device'])
 agents={}
 for name in ('best','latest'):
-    agents[name]=DQNAgent(cfg)
+    agents[name]=DQNAgent(eval_cfg)
     agents[name].load_weights(weights[name])
 fig,ax=plt.subplots(figsize=(8,4))
 handle=display(fig,display_id=True)
@@ -102,7 +136,7 @@ if any(sha256(paths[n])!=identity[n] for n in paths):
 best_scores=np.asarray(progress['scores']['best']); latest_scores=np.asarray(progress['scores']['latest'])
 chosen='latest' if latest_scores.mean()>best_scores.mean() else 'best'
 report={'identity':identity,'selection_set':'Previously inspected seeds; not an independent holdout',
-        'chosen':chosen,'best_mean':float(best_scores.mean()),'latest_mean':float(latest_scores.mean()),
+        'chosen':chosen,'evaluation_device':progress['eval_device'],'best_mean':float(best_scores.mean()),'latest_mean':float(latest_scores.mean()),
         'latest_minus_best_mean':float((latest_scores-best_scores).mean()),
         'scores':progress['scores']}
 selected=os.path.join(ROOT,'recovered_selected.zip')
