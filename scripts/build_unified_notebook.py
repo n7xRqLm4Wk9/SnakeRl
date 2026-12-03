@@ -54,6 +54,17 @@ if os.path.isfile(progress_path):
         print('Resuming saved evaluation progress.')
     else:
         print('Checkpoints or settings changed; starting a new comparison.')
+# Keep GPU results intact, but allow a CPU-only runtime to make independent
+# progress. Never combine scores from different devices in one comparison.
+if progress.get('eval_device')=='cuda' and not torch.cuda.is_available():
+    print('GPU unavailable: preserving GPU progress and using a separate CPU comparison.')
+    progress_path=os.path.join(ROOT,'recovery_comparison_progress_cpu.json')
+    progress={'identity':identity,'scores':{'best':[],'latest':[]},'eval_device':'cpu'}
+    if os.path.isfile(progress_path):
+        with open(progress_path) as f: cpu_progress=json.load(f)
+        if cpu_progress.get('identity')==identity and cpu_progress.get('eval_device')=='cpu':
+            progress=cpu_progress
+            print('Resuming separate CPU evaluation progress.')
 # A checkpoint file must not be changed by a concurrent training runtime.
 state=torch.load(paths['latest'],map_location='cpu',weights_only=False)
 saved=state.get('config',{})
