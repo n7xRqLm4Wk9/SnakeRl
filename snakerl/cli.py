@@ -15,7 +15,7 @@ from .trainer import Trainer
 
 def build_train_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Train SnakeRL")
-    parser.add_argument("--model-type", choices=["mlp", "conv"], default="mlp")
+    parser.add_argument("--model-type", choices=["mlp", "conv", "conv_context"], default="mlp")
     parser.add_argument("--init-weights", help="Initialize a fresh run from weights-only .pt")
     parser.add_argument("--num-envs", type=int, default=128)
     parser.add_argument("--total-steps", type=int, default=20_000_000)
@@ -80,7 +80,7 @@ def train_main(argv: Optional[list] = None) -> None:
 def evaluate_main(argv: Optional[list] = None) -> None:
     parser = argparse.ArgumentParser(description="Evaluate a SnakeRL checkpoint")
     parser.add_argument("checkpoint", help="Path to a .pt weights or full checkpoint file")
-    parser.add_argument("--model-type", choices=["mlp", "conv"], default="mlp")
+    parser.add_argument("--model-type", choices=["mlp", "conv", "conv_context"], default="mlp")
     parser.add_argument("--games", type=int, default=500)
     parser.add_argument("--seed-base", type=int, default=10_000_000)
     parser.add_argument("--board-size", type=int, default=10)
@@ -114,7 +114,7 @@ def evaluate_main(argv: Optional[list] = None) -> None:
 def export_main(argv: Optional[list] = None) -> None:
     parser = argparse.ArgumentParser(description="Export a SnakeRL model to JSON")
     parser.add_argument("checkpoint", help="Path to weights or a full checkpoint")
-    parser.add_argument("--model-type", choices=["mlp", "conv"], default="mlp")
+    parser.add_argument("--model-type", choices=["mlp", "conv", "conv_context"], default="mlp")
     parser.add_argument("--output-dir", default="export")
     parser.add_argument("--prefix", default="snake_best")
     parser.add_argument("--board-size", type=int, default=10)
@@ -132,7 +132,7 @@ def export_main(argv: Optional[list] = None) -> None:
         agent.load_state_dict(checkpoint)
     else:
         agent.load_weights(checkpoint)
-    if args.model_type == "conv":
+    if args.model_type in ("conv", "conv_context"):
         from .numpy_conv import export_numpy
         os.makedirs(args.output_dir, exist_ok=True)
         path = os.path.join(args.output_dir, args.prefix + ".npz")

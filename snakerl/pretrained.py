@@ -8,7 +8,7 @@ from .board_observation import encode_board
 class Policy:
     def __init__(self, agent): self.agent=agent
     def act(self, env):
-        observation = encode_board(env) if self.agent.config.model_type == 'conv' else env.features()
+        observation = encode_board(env) if self.agent.config.model_type in ('conv', 'conv_context') else env.features()
         return self.agent.greedy_action(observation)
 
 def load_pretrained(path=None, model_type='mlp', board_size=10, device='auto'):

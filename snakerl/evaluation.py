@@ -39,7 +39,7 @@ def run_greedy_episodes(agent, env_config: EnvConfig, games: int, seed_base: int
         seeds = [seed_base + completed + i for i in range(count)]
         envs = [SnakeEnv(env_config, seed=seed) for seed in seeds]
         initial = [env.reset(seed=seed) for env, seed in zip(envs, seeds)]
-        states = np.stack([encode_board(env) for env in envs] if agent.config.model_type == "conv" else initial)
+        states = np.stack([encode_board(env) for env in envs] if agent.config.model_type in ("conv", "conv_context") else initial)
         active = np.ones(count, dtype=bool)
         local_lengths = np.zeros(count, dtype=np.int64)
         while active.any():
@@ -56,7 +56,7 @@ def run_greedy_episodes(agent, env_config: EnvConfig, games: int, seed_base: int
                     lengths[completed + i] = local_lengths[i]
                     food[completed + i] = env.score
                 else:
-                    states[i] = encode_board(env) if agent.config.model_type == "conv" else env.features()
+                    states[i] = encode_board(env) if agent.config.model_type in ("conv", "conv_context") else env.features()
         completed += count
 
     if was_training:

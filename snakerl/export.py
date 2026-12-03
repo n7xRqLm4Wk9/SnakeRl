@@ -79,7 +79,7 @@ def export_config(path: str, architecture: Dict, board_size: int = 10,
 
 def export_model(agent, output_dir: str, board_size: int = 10,
                  prefix: str = "snake_best", extra: Optional[Dict] = None) -> Dict[str, str]:
-    if agent.online.architecture_dict().get("type") == "conv":
+    if agent.online.architecture_dict().get("type") in ("conv", "conv_context"):
         raise ValueError("Use snakerl.numpy_conv.export_numpy for conv; JSON Android export is MLP only")
     if agent.online.architecture_dict().get("dueling"):
         raise ValueError("Android export supports the standard non-dueling network only")

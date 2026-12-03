@@ -9,7 +9,7 @@ from torch import nn
 import torch.nn.functional as F
 
 from .env import N_ACTIONS
-from .model import build_network, ConvQNetwork
+from .model import build_network, ConvQNetwork, ConvContextQNetwork
 from .board_observation import fatal_mask
 from .replay import ReplayBuffer
 
@@ -27,11 +27,11 @@ class DQNAgent:
     def __init__(self, config, device: Optional[torch.device] = None):
         self.config = config
         self.device = device or resolve_device(config.device)
-        if config.model_type not in ("mlp", "conv"):
-            raise ValueError("model_type must be mlp or conv")
-        if config.model_type == "conv" and config.dueling:
+        if config.model_type not in ("mlp", "conv", "conv_context"):
+            raise ValueError("model_type must be mlp, conv or conv_context")
+        if config.model_type in ("conv", "conv_context") and config.dueling:
             raise ValueError("dueling is not supported for conv")
-        make = (lambda: ConvQNetwork(config.env.board_size)) if config.model_type == "conv" else (lambda: build_network(config.hidden_size, config.dueling))
+        make = (lambda: ConvContextQNetwork(config.env.board_size)) if config.model_type == "conv_context" else (lambda: ConvQNetwork(config.env.board_size)) if config.model_type == "conv" else (lambda: build_network(config.hidden_size, config.dueling))
         self.online = make().to(self.device)
         self.target = make().to(self.device)
         self.target.load_state_dict(self.online.state_dict())
@@ -51,7 +51,7 @@ class DQNAgent:
         values = self.online(tensor).cpu().numpy()
         if was_training:
             self.online.train()
-        if self.config.model_type == "conv":
+        if self.config.model_type in ("conv", "conv_context"):
             mask = fatal_mask(np.asarray(states), self.config.env.board_size)
             mask[~mask.any(axis=1)] = True
             values = np.where(mask, values, -1e9)
@@ -68,7 +68,7 @@ class DQNAgent:
         explore = rng.random(len(actions)) < epsilon
         count = int(explore.sum())
         if count:
-            if self.config.model_type == "conv":
+            if self.config.model_type in ("conv", "conv_context"):
                 mask = fatal_mask(states, self.config.env.board_size)
                 for i in np.flatnonzero(explore):
                     legal = np.flatnonzero(mask[i])
@@ -100,7 +100,7 @@ class DQNAgent:
         with torch.no_grad():
             # Double DQN: online net selects, target net evaluates.
             next_q = self.online(next_states)
-            if self.config.model_type == "conv":
+            if self.config.model_type in ("conv", "conv_context"):
                 mask = fatal_mask(batch["next_states"], self.config.env.board_size)
                 mask[~mask.any(axis=1)] = True
                 next_q = next_q.masked_fill(~torch.as_tensor(mask, device=self.device), -1e9)

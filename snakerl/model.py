@@ -106,3 +106,28 @@ class ConvQNetwork(nn.Module):
     def architecture_dict(self):
         return {'type':'conv', 'channels':self.channels, 'board_size':self.board_size,
                 'input_channels':9, 'scalar_features':3, 'dueling':False}
+
+class ConvContextQNetwork(ConvQNetwork):
+    """Same conv trunk as ConvQNetwork, with a nonlinear per-action head."""
+    def __init__(self, board_size=10, channels=32):
+        super().__init__(board_size, channels)
+        self.head_hidden = nn.Conv2d(channels * 2 + 3, channels, 1)
+        self.head = nn.Conv2d(channels, 1, 1)
+
+    def forward(self, x):
+        n = self.board_size
+        s = 2 * n + 1
+        grid = x[:, :9*s*s].reshape(-1, 9, s, s)
+        scalars = x[:, 9*s*s:]
+        h = self.block(F.relu(self.stem(grid)))
+        pooled = h.mean(dim=(2, 3), keepdim=True).expand_as(h)
+        extra = scalars[:, :, None, None].expand(-1, -1, s, s)
+        features = torch.cat((h, pooled, extra), dim=1)
+        scores = self.head(F.relu(self.head_hidden(features)))[:, 0]
+        return torch.stack((scores[:, n-1, n], scores[:, n, n+1], scores[:, n, n-1]), dim=1)
+
+    def architecture_dict(self):
+        result = super().architecture_dict()
+        result['type'] = 'conv_context'
+        result['head'] = '1x1 convolution, ReLU, 1x1 convolution'
+        return result

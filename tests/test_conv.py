@@ -63,3 +63,43 @@ def test_init_weights_for_both_and_training_smoke(tmp_path):
         tr.train(); assert tr.agent.updates > 0
         assert (tmp_path/kind/'best.pt').exists()
         with pytest.raises(ValueError): Trainer(cfg,resume=True,init_weights=str(path))
+
+
+def test_context_head_allows_global_scalar_to_change_action_preference():
+    """Nonlinearity makes shared context interact with different local inputs."""
+    from snakerl.model import ConvContextQNetwork
+    import torch.nn.functional as F
+    model = ConvContextQNetwork(board_size=4, channels=2)
+    with torch.no_grad():
+        model.head_hidden.weight.zero_(); model.head_hidden.bias.zero_()
+        model.head.weight.zero_(); model.head.bias.zero_()
+        model.head_hidden.weight[0, 0, 0, 0] = 1.0  # local feature
+        model.head_hidden.weight[0, 4, 0, 0] = 1.0  # common scalar
+        model.head_hidden.bias[0] = -1.0
+        model.head.weight[0, 0, 0, 0] = 1.0
+        x = torch.zeros(1, 7, 1, 2)
+        x[0, 0, 0, 1] = 1.0
+        q0 = model.head(F.relu(model.head_hidden(x)))[0, 0, 0]
+        x[:, 4] = 1.0
+        q1 = model.head(F.relu(model.head_hidden(x)))[0, 0, 0]
+        assert (q0[1] - q0[0]).item() == 0
+        assert (q1[1] - q1[0]).item() == 1
+
+
+def test_context_numpy_parity_training_and_old_checkpoint_rejected(tmp_path):
+    cfg = TrainConfig(model_type='conv_context', num_envs=4, total_env_steps=48,
+                      batch_size=4, buffer_capacity=64, warmup_transitions=4,
+                      train_every_transitions=8, checkpoint_dir=str(tmp_path),
+                      eval_games=1, device='cpu')
+    trainer = Trainer(cfg, verbose=False)
+    trainer.train()
+    env = SnakeEnv(cfg.env); env.reset(seed=10)
+    obs = encode_board(env); path = tmp_path / 'context.npz'
+    export_numpy(trainer.agent.online, path)
+    np.testing.assert_allclose(trainer.agent.q_values(obs[None]), NumpyConv(path).q_values(obs), atol=1e-5)
+    from snakerl import load_pretrained
+    policy = load_pretrained(tmp_path / 'best.pt', model_type='conv_context', device='cpu')
+    assert policy.act(env) in (0, 1, 2)
+    old = DQNAgent(TrainConfig(model_type='conv', device='cpu'))
+    with pytest.raises(RuntimeError):
+        trainer.agent.load_weights(old.online.state_dict())

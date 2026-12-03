@@ -25,7 +25,7 @@ class ParallelSnakeEnv:
         self.num_envs = num_envs
         self.base_seed = base_seed
         self.model_type = model_type
-        self.obs_size = observation_size(env_config.board_size) if model_type == "conv" else N_FEATURES
+        self.obs_size = observation_size(env_config.board_size) if model_type in ("conv", "conv_context") else N_FEATURES
         self.envs = [SnakeEnv(env_config, seed=base_seed + i) for i in range(num_envs)]
         self.env_config = env_config
         self.episode_scores = np.zeros(num_envs, dtype=np.int32)
@@ -37,7 +37,7 @@ class ParallelSnakeEnv:
         states = np.empty((self.num_envs, self.obs_size), dtype=np.float32)
         for i, env in enumerate(self.envs):
             obs = env.reset(seed=self.base_seed + i)
-            states[i] = encode_board(env) if self.model_type == "conv" else obs
+            states[i] = encode_board(env) if self.model_type in ("conv", "conv_context") else obs
         self.episode_scores.fill(0)
         self.episode_lengths.fill(0)
         return states
@@ -59,15 +59,15 @@ class ParallelSnakeEnv:
             self.episode_lengths[i] += 1
             if done:
                 dones[i] = 1.0
-                next_states[i] = encode_board(env) if self.model_type == "conv" else env.features()
+                next_states[i] = encode_board(env) if self.model_type in ("conv", "conv_context") else env.features()
                 self.completed_scores.append(env.score)
                 self.completed_lengths.append(int(self.episode_lengths[i]))
                 self.episode_scores[i] = env.score
                 obs = env.reset()
-                reset_states[i] = encode_board(env) if self.model_type == "conv" else obs
+                reset_states[i] = encode_board(env) if self.model_type in ("conv", "conv_context") else obs
                 self.episode_lengths[i] = 0
             else:
-                next_states[i] = encode_board(env) if self.model_type == "conv" else env.features()
+                next_states[i] = encode_board(env) if self.model_type in ("conv", "conv_context") else env.features()
                 reset_states[i] = next_states[i]
         return next_states, rewards, dones, reset_states
 

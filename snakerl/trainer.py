@@ -55,8 +55,8 @@ class Trainer:
         torch.manual_seed(config.seed)
 
         self.agent = DQNAgent(config, self.device)
-        size = observation_size(config.env.board_size) if config.model_type == "conv" else N_FEATURES
-        self.replay = ReplayBuffer(config.buffer_capacity, size, seed=config.seed, dtype=np.float16 if config.model_type == "conv" else np.float32)
+        size = observation_size(config.env.board_size) if config.model_type in ("conv", "conv_context") else N_FEATURES
+        self.replay = ReplayBuffer(config.buffer_capacity, size, seed=config.seed, dtype=np.float16 if config.model_type in ("conv", "conv_context") else np.float32)
         self.nstep = NStepAccumulator(config.num_envs, config.n_step, config.gamma)
         self.envs = ParallelSnakeEnv(config.num_envs, config.env, base_seed=config.seed, model_type=config.model_type)
         self.checkpoints = CheckpointManager(checkpoint_dir or config.checkpoint_dir)

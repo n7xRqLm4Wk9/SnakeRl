@@ -22,7 +22,10 @@ class NumpyConv:
         h=np.maximum(h+self._conv(np.maximum(self._conv(h,'block.c1',1),0),'block.c2',1),0)
         pooled=np.broadcast_to(h.mean(axis=(2,3),keepdims=True),h.shape)
         extra=np.broadcast_to(scalars[:,:,None,None],(len(x),3,s,s))
-        out=self._conv(np.concatenate((h,pooled,extra),axis=1),'head')[:,0]
+        features=np.concatenate((h,pooled,extra),axis=1)
+        if 'head_hidden.weight' in self.w:
+            features=np.maximum(self._conv(features,'head_hidden'),0)
+        out=self._conv(features,'head')[:,0]
         q=np.stack((out[:,n-1,n],out[:,n,n+1],out[:,n,n-1]),axis=1)
         mask=fatal_mask(x,n); mask[~mask.any(axis=1)]=True
         return np.where(mask,q,-1e9)
