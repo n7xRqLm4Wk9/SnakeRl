@@ -7,6 +7,8 @@ setup = original['cells'][1]
 # Export code is shared with the training notebook; generate separate, named ZIPs.
 export = ''.join(original['cells'][-1]['source'])
 export = export.replace("os.path.join(ROOT,'shareable')", "os.path.join(ROOT,'recovered_'+label)")
+# The latest cell nests export in an if-block; dedent the embedded subprocess script.
+export = export.replace("[sys.executable,'-c',check]", "[sys.executable,'-c',__import__('textwrap').dedent(check)]")
 def md(text):
     return {'cell_type':'markdown','metadata':{},'source':text.splitlines(True)}
 def code(text):
