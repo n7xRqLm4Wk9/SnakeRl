@@ -4,7 +4,7 @@ from pathlib import Path
 runpy.run_path('scripts/build_unified_notebook.py')
 nb=json.loads(Path('SnakeRL_Finetune.ipynb').read_text())
 nb['cells'][0]['source'] = '''# SnakeRL overnight fine-tuning, packaging and comparison
-Run all with a T4 runtime. The first run makes an isolated copy of your existing checkpoints and trains that copy for up to 8 hours. The original run remains untouched. Later Run all resumes the overnight copy for another session. Training checkpoints save periodically; Colab can disconnect or stop before 8 hours, and a restart begins a new up-to-8-hour session.\n\nWhen training finishes normally, it packages and compares best and latest with a live graph. Setup, evaluation and export are extra time. Recovery is approximate, not bit-exact. Comparison seeds have been inspected and are not an independent final test.\n'''.splitlines(True)
+Run all with a T4 or CPU runtime. The first run makes an isolated copy of your existing checkpoints and trains that copy for up to 8 hours. The original run remains untouched. Later Run all resumes the overnight copy for another session. Training checkpoints save periodically; Colab can disconnect or stop before 8 hours, and a restart begins a new up-to-8-hour session.\n\nWhen training finishes normally, it packages and compares best and latest with a live graph. Setup, evaluation and export are extra time. Recovery is approximate, not bit-exact. Comparison seeds have been inspected and are not an independent final test.\n'''.splitlines(True)
 settings='''# Overnight run: each Run all can train for up to 8 hours.
 MAX_MINUTES=480
 TRAIN_ENVS=32
@@ -14,9 +14,10 @@ OLD_WEIGHTS=os.path.join(OLD_ROOT,'best.pt')
 SOURCE='/content/drive/MyDrive/SnakeRL/runs/conv_finetune/seed0'
 ROOT='/content/drive/MyDrive/SnakeRL/runs/conv_finetune_overnight/seed0'
 import shutil, tempfile
-if not torch.cuda.is_available():
-    raise RuntimeError('No GPU available. Select T4 GPU in Runtime > Change runtime type and reconnect; no training started.')
-print('GPU:',torch.cuda.get_device_name(0),flush=True)
+if torch.cuda.is_available():
+    print('GPU:',torch.cuda.get_device_name(0),flush=True)
+else:
+    print('No GPU available: continuing on CPU. Training speed may be different.',flush=True)
 # Copy the saved run into a separate folder exactly once. Stop all other
 # training notebooks first, so these files are not being updated during copy.
 if not os.path.exists(ROOT):
